@@ -1,112 +1,258 @@
-# BroilerCare — Sistem Pakar Diagnosis Penyakit Ayam Broiler (Certainty Factor)
+# BroilerCare Mobile — Sistem Pakar Diagnosis Penyakit Ayam Broiler (React Native + Expo SQLite)
 
-Aplikasi **Mobile Sistem Pakar** berbasis **React Native (Expo) + TypeScript + SQLite (Offline-First)** yang terintegrasi dengan **Server Backend Next.js & Database Cloud Supabase PostgreSQL** untuk membantu peternak ayam broiler melakukan deteksi dini penyakit berdasarkan gejala klinis menggunakan metode **Certainty Factor (CF)**.
+![Expo SDK](https://img.shields.io/badge/Expo_SDK-54.0-0284c7?style=for-the-badge&logo=expo)
+![React Native](https://img.shields.io/badge/React_Native-0.81.5-61dafb?style=for-the-badge&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-2563eb?style=for-the-badge&logo=typescript)
+![SQLite](https://img.shields.io/badge/Expo_SQLite-Offline_First-059669?style=for-the-badge&logo=sqlite)
+![Supabase Sync](https://img.shields.io/badge/Cloud_Sync-Next.js_%2B_Supabase-10b981?style=for-the-badge&logo=supabase)
 
-> **Arsitektur 2 Repository:**
-> - 📱 **Mobile App & Dokumentasi Skripsi (Repo Ini):** [https://github.com/jayabelajar/ohmychick](https://github.com/jayabelajar/ohmychick)
-> - ☁️ **Backend REST API & Admin Panel (Next.js + Supabase):** [https://github.com/jayabelajar/backendbroiler](https://github.com/jayabelajar/backendbroiler)
+**BroilerCare Mobile** adalah aplikasi sistem pakar (*expert system*) berbasis **React Native (Expo)** yang dirancang untuk membantu peternak ayam pedaging (*broiler*) dan petugas kesehatan hewan mendiagnosis **13 penyakit ayam broiler** berdasarkan **35 gejala klinis** dan **59 aturan pakar** menggunakan metode **Certainty Factor (CF)**.
 
----
-
-## 📚 Landasan Ilmiah & Basis Pengetahuan
-Basis pengetahuan utama mengacu pada penelitian primer yang telah diaudit dan dinormalisasi:
-- **Rujukan Primer:** Yoga Handoko Agustin, Asri Mulyani, & Pendi Sopandi (2024). *"Implementasi Metode Certainty Faktor Pada Sistem Diagnosa Penyakit Ayam Pedaging (Broiler)"*, **Jurnal Algoritma**, Vol. 21 No. 2, hlm. 332–342. DOI: [10.33364/algoritma/v.21-2.1526](https://doi.org/10.33364/algoritma/v.21-2.1526).
-- **Cakupan Basis Pengetahuan:**
-  - **13 Penyakit Ayam Broiler (`P01` – `P13`)** lengkap dengan patogen penyebab, tingkat risiko, solusi penanganan medis, pencegahan biosekuriti, dan profil kerentanan umur flok.
-  - **35 Indikator Gejala Klinis Unik** (hasil audit dan normalisasi 5 pasang gejala duplikat dari 40 kode gejala `G01` – `G40`) dalam 5 kategori biologis: *Pernapasan*, *Pencernaan*, *Saraf & Perilaku*, *Kepala & Fasial*, serta *Fisik & Performa*.
-  - **59 Aturan Relasi & Bobot Certainty Factor ($MB$, $MD$, $CF_{pakar}$)** beserta status keterlacakan (*provenance*).
-  - **10 Sampel Kasus Pengujian Empiris** (*Accuracy* 80%, *Precision* 80%, *Recall* 100%, *F1-Score* 88,9%).
+Aplikasi ini menerapkan arsitektur **Offline-First** menggunakan **Expo SQLite** sehingga seluruh fitur diagnosis tetap dapat berjalan **100% tanpa internet di area kandang**, serta dilengkapi **Two-Way Cloud Synchronization** untuk menyinkronkan riwayat diagnosis, akun pengguna, dan pembaruan basis pengetahuan (gejala & bobot pakar CF) ke server **[BroilerCare Backend (`backendbroiler`)](https://github.com/jayabelajar/backendbroiler)** dan **Supabase PostgreSQL** ketika perangkat kembali terhubung ke internet.
 
 ---
 
-## ✨ Fitur Utama Aplikasi Mobile (`BroilerCare`)
-
-1. **Alur Onboarding & Persistensi Sesi Login Cerdas:**
-   - Saat aplikasi dijalankan ulang (*fresh start*), aplikasi selalu menampilkan **3 layar Onboarding** edukasi terlebih dahulu, **kecuali** pengguna sudah login dan mencentang **"Simpan Sesi Login di Perangkat Ini"** (disimpan di tabel `app_metadata` SQLite).
-2. **Arsitektur Offline-First (SQLite) + Sinkronisasi Dua Arah ke Server Backend (Next.js & Supabase):**
-   - **100% Bekerja Tanpa Internet di Kandang:** Seluruh perhitungan Certainty Factor, katalog penyakit, autentikasi lokal, dan riwayat konsultasi berjalan di SQLite lokal (`expo-sqlite`).
-   - **Antrian Sinkronisasi (`sync_queue`):** Setiap sesi diagnosis atau perubahan profil yang dilakukan saat offline disimpan dengan status `PENDING_SYNC`.
-   - **Auto-Sync & Pull Basis Pengetahuan:** Begitu perangkat terhubung ke internet (atau menekan tombol **"Sinkron"** di Beranda / Profil), aplikasi otomatis mengirim antrian diagnosis ke Server Backend Next.js (`/api/v1/sync`) & Supabase Cloud (`https://cmysyjubtdosxapychqc.supabase.co`), sekaligus menarik (*pull*) pembaruan daftar gejala, penyakit, dan bobot CF terbaru dari Panel Admin.
-3. **Alur Konsultasi 3 Langkah & Transparansi Hitungan:**
-   - **Langkah 1 (Identifikasi Flok):** Nama kandang, umur ayam (hari), jumlah populasi, jumlah bergejala, dan catatan lapangan.
-   - **Langkah 2 (Pemilihan Gejala):** Pencarian & filter 35 gejala unik dalam 5 kategori klinis (validasi minimal 2 gejala).
-   - **Langkah 3 (Skala Keyakinan Pengguna):** 4 pilihan skala $CF_{user}$ (*Ragu-ragu* `0.2`, *Cukup Yakin* `0.5`, *Yakin* `0.8`, *Sangat Yakin* `1.0`).
-   - **Hasil Diagnosis Komprehensif:** Menampilkan penyakit utama, persentase CF, **Evaluasi Relevansi Fase Umur Flok**, akordeon **Rincian Hitungan Matematis**, **Diagnosis Banding**, solusi penanganan, pencegahan, serta **Ekspor Laporan PDF**.
-4. **Panel Simulasi Uji 10 Kasus Jurnal:**
-   - Memungkinkan pengujian reproduktifitas 10 sampel kasus dari Tabel 6 jurnal rujukan secara interaktif langsung di dalam aplikasi.
+## Daftar Isi
+1. [Fitur Utama](#-fitur-utama)
+2. [Metode Certainty Factor (CF) & Basis Pengetahuan](#-metode-certainty-factor-cf--basis-pengetahuan)
+3. [Struktur Direktori Proyek](#-struktur-direktori-proyek)
+4. [Prasyarat & Cara Instalasi](#-prasyarat--cara-instalasi)
+5. [Konfigurasi Environment & Sinkronisasi Server](#-konfigurasi-environment--sinkronisasi-server)
+6. [Cara Menjalankan Aplikasi](#-cara-menjalankan-aplikasi)
+7. [Cara Build File APK Android](#-cara-build-file-apk-android)
+8. [Pengujian (Automated Testing)](#-pengujian-automated-testing)
+9. [Dokumen Skripsi & Presentasi](#-dokumen-skripsi--presentasi)
 
 ---
 
-## 🗂️ Struktur Direktori Repository Mobile
+## Fitur Utama
+
+1. **Onboarding & Manajemen Sesi Cerdas (`Remember Session`)**
+   - Setiap kali aplikasi dijalankan ulang, pengguna akan diarahkan ke layar **Onboarding** terlebih dahulu, **kecuali** jika pengguna sebelumnya sudah login dan mengaktifkan opsi **"Simpan Sesi Login di Perangkat Ini"** yang disimpan secara persisten di tabel SQLite `app_metadata`.
+2. **Alur Diagnosis Pakar 4 Langkah (4-Step Wizard)**
+   - **Langkah 1 (Data Flok):** Input umur ayam broiler (1–60 hari) untuk analisis korelasi kerentanan fase pertumbuhan (*Brooding / Grower / Finisher*).
+   - **Langkah 2 (Pilih Gejala Klinis):** Pencarian dan pemfilteran 35 gejala klinis (`G01`–`G40`) ke dalam 5 kategori anatomis (*Pernapasan, Pencernaan, Saraf & Gerak, Fisik & Jengger, Perilaku & Mortalitas*).
+   - **Langkah 3 (Bobot Keyakinan Peternak / $CF_{user}$):** Pemilihan tingkat keyakinan pengamatan lapangan (*Ragu-ragu = 0.2, Cukup Yakin = 0.5, Yakin = 0.8, Sangat Yakin = 1.0*).
+   - **Langkah 4 (Hasil & Rincian Matematis CF):** Peringkat hasil diagnosis, lencana tingkat risiko (*KRITIS, TINGGI, SEDANG*), peringatan wajib lapor zoonosis (khusus Flu Burung H5N1), rincian perhitungan matematis $CF(H,E)$ dan $CF_{combine}$, rekomendasi pencegahan & pengobatan, serta **Ekspor Laporan PDF Resmi**.
+3. **Database Lokal SQLite & Antrean Sinkronisasi (`sync_queue`)**
+   - Seluruh registrasi akun dan riwayat diagnosis disimpan secara lokal di SQLite dengan status `PENDING` atau `SYNCED`.
+   - Saat koneksi internet tersedia, layanan `syncService.ts` otomatis mengirim antrean `sync_queue` ke server backend / Supabase dan menarik pembaruan data penyakit, gejala, serta bobot pakar CF terbaru dari Admin Panel.
+4. **Katalog 13 Penyakit & 10 Kasus Uji Referensi**
+   - Kamus lengkap 13 penyakit ayam broiler beserta nama Latin, penyebab, pencegahan, dan pengobatan.
+   - Pintasan *1-Click Load* untuk menguji langsung 10 sampel kasus penelitian referensi.
+
+---
+
+## Metode Certainty Factor (CF) & Basis Pengetahuan
+
+Basis pengetahuan merujuk pada penelitian pakar oleh **Agustin, Mulyani, & Sopandi (2024)** (*Jurnal Algoritma, Vol. 21, No. 2, hal. 332–342*):
+- **13 Penyakit (`P01`–`P13`):** Berak Kapur (*Pullorum*), Kolera Ayam (*Fowl Cholera*), Flu Burung (*Avian Influenza* H5N1), Tetelo (*Newcastle Disease*), Tipus Ayam (*Fowl Typhoid*), Berak Darah (*Koksidiosis*), Gumboro (*IBD*), Salesma Ayam (*Infectious Coryza*), Batuk Ayam Menahun (*Infectious Bronchitis*), Busung Ayam (*Lymphoid Leukosis*), Batuk Darah (*ILT*), Marek's Disease, dan Ngorok (*CRD*).
+- **35 Gejala Klinis Unik (`G01`–`G40`)** dan **59 Aturan Pakar (`R01-1`–`R13-5`)**.
+
+### Rumus Inferensi Certainty Factor:
+1. **Nilai CF Pakar per Aturan:**
+   $$CF_{pakar} = MB - MD$$
+2. **Nilai CF Gejala Tunggal (Premis Tunggal):**
+   $$CF(H, E_i) = CF_{pakar, i} \times CF_{user, i}$$
+3. **Kombinasi Sekuensial Dua Bukti Positif ($CF_1 > 0, CF_2 > 0$):**
+   $$CF_{combine}(CF_1, CF_2) = CF_1 + CF_2 \times (1 - CF_1)$$
+4. **Persentase Keyakinan Diagnosis:**
+   $$\text{Persentase} = CF_{combine} \times 100\%$$
+
+---
+
+## Struktur Direktori Proyek
 
 ```text
-broilercare/
-├── App.tsx                         # Entry point utama React Native / Expo & Auto-Sync Listener
-├── app.json                        # Konfigurasi metadata aplikasi Expo (com.broilercare.app)
-├── package.json                    # Dependensi React Native, Expo, SQLite, Zustand
+app/
+├── App.tsx                         # Entry point utama & root navigasi layar
+├── app.json                        # Konfigurasi aplikasi Expo (nama, package ID, icon, plugin SQLite)
+├── index.ts                        # Registrasi root komponen Expo
+├── metro.config.js                 # Konfigurasi Metro Bundler (dukungan aset .wasm & .db SQLite)
+├── package.json                    # Daftar dependensi & script npm
 ├── tsconfig.json                   # Konfigurasi TypeScript
-├── .env.example                    # Contoh konfigurasi URL Supabase & Backend API
+├── .env.example                    # Template variabel environment (Backend API & Supabase)
+├── assets/                         # Ikon aplikasi, splash screen, dan aset gambar
 ├── src/
-│   ├── components/                 # Komponen UI (Header, Navbar, Modal, NotificationBanner)
-│   ├── constants/theme.ts          # Palet warna Medical Royal Blue & tipografi Plus Jakarta Sans
-│   ├── core/certainty-factor/      # Mesin inferensi murni Certainty Factor
-│   │   ├── calculateCF.ts          # Kalkulasi CF single evidence & ranking penyakit
-│   │   ├── combineCF.ts            # Kombinasi sekuensial CF Shortliffe (positif, negatif, campuran)
-│   │   └── types.ts                # Definisi tipe data domain CF
-│   ├── data/knowledgeBase.ts       # Basis pengetahuan lokal (13 penyakit, 35 gejala, 59 aturan)
-│   ├── database/db.ts              # Operasi SQLite lokal, persistensi sesi login, & tabel sync_queue
-│   ├── screens/                    # Layar Onboarding, Auth, Beranda, Diagnosa, Katalog, Riwayat, Profil
-│   ├── store/diagnosisStore.ts     # Manajemen state Zustand & orkestrasi sinkronisasi cloud
+│   ├── components/
+│   │   └── BottomNav.tsx           # Navigasi bawah (Beranda, Diagnosis, Katalog, Riwayat, Profil)
+│   ├── core/
+│   │   └── certainty-factor/
+│   │       ├── cfEngine.ts         # Mesin inferensi matematis Certainty Factor (CF)
+│   │       └── types.ts            # Definisi tipe data Disease, Symptom, DiagnosticRule, DiagnosisResult
+│   ├── data/
+│   │   └── knowledgeBase.ts        # Basis pengetahuan default (13 penyakit, 35 gejala, 59 aturan CF)
+│   ├── database/
+│   │   └── db.ts                   # Modul SQLite (users, diagnosis_history, app_metadata, sync_queue)
+│   ├── screens/
+│   │   ├── OnboardingScreen.tsx    # Layar pengenalan aplikasi 3 slide
+│   │   ├── AuthScreen.tsx          # Layar Login & Registrasi + toggle "Simpan Sesi Login"
+│   │   ├── HomeScreen.tsx          # Dashboard utama, indikator status sinkronisasi, & 10 sampel uji
+│   │   ├── SymptomPickerScreen.tsx # Wizard Langkah 1 & 2: Input umur flok & pemilihan gejala
+│   │   ├── ConfidencePickerScreen.tsx # Wizard Langkah 3: Input bobot keyakinan CF user
+│   │   ├── ResultScreen.tsx        # Wizard Langkah 4: Hasil diagnosis, rincian rumus CF, & ekspor PDF
+│   │   ├── DiseaseCatalogScreen.tsx# Ensiklopedia 13 penyakit ayam broiler
+│   │   ├── HistoryScreen.tsx       # Riwayat diagnosis SQLite, badge status Sync, & tombol Sync
+│   │   └── ProfileScreen.tsx       # Profil peternak, konfigurasi URL Backend/Supabase, & Sinkronisasi
+│   ├── store/
+│   │   └── diagnosisStore.ts       # Global state management menggunakan Zustand
+│   ├── theme/
+│   │   └── colors.ts               # Palet warna & tipografi desain aplikasi
 │   └── utils/
-│       ├── pdfService.ts           # Pembuatan & pembagian laporan diagnosis PDF
-│       └── syncService.ts          # Layanan sinkronisasi dua arah dengan Next.js & Supabase REST API
+│       ├── syncService.ts          # Layanan sinkronisasi 2 arah (Offline Queue -> Next.js API & Supabase)
+│       └── pdfReport.ts            # Generator laporan hasil diagnosis PDF resmi (expo-print)
 ├── tests/
-│   ├── test_cf.js                  # Uji verifikasi matematis rumus Certainty Factor (Tetelo & CRD)
-│   └── test_sync_api.js            # Uji integrasi & sinkronisasi API App <-> Backend <-> Supabase
-├── scripts/                        # Script generator LaTeX, DOCX, PPTX, diagram, & seed Supabase
+│   ├── test_cf.js                  # Pengujian verifikasi matematis algoritma Certainty Factor
+│   └── test_sync_api.js            # Pengujian integrasi basis pengetahuan, sinkronisasi API, & Supabase
+├── scripts/
+│   ├── generate_supabase_seed.py   # Generator schema.sql & seed.json untuk Supabase dari knowledgeBase.ts
+│   ├── generate_pptx.py            # Generator slide presentasi sidang skripsi (.pptx)
+│   ├── write_latex_thesis.py       # Generator naskah laporan skripsi LaTeX
+│   └── finalize_docx.py            # Generator laporan skripsi format Microsoft Word (.docx)
 └── docs/
-    ├── Laporan Lengkap BroilerCare.pdf      # Laporan Skripsi Lengkap (82 Halaman, LaTeX PDF)
-    ├── Laporan Lengkap BroilerCare.docx     # Laporan Skripsi Lengkap (Format Word DOCX)
-    ├── Presentasi Skripsi BroilerCare.pptx  # Slide Presentasi Sidang Skripsi (15 Slide, 16:9)
-    ├── latex/                               # Source code LaTeX skripsi & tabel
-    ├── diagrams/                            # Flowchart CF, Waterfall, DFD, ERD, Arsitektur
-    └── screenshots_cropped/                 # Tampilan layar aplikasi mobile Expo
+    ├── Laporan Lengkap BroilerCare.pdf   # Naskah Skripsi Lengkap (82 Halaman, XeLaTeX PDF)
+    ├── Laporan Lengkap BroilerCare.docx  # Naskah Skripsi Lengkap (Format Word DOCX)
+    ├── Presentasi Skripsi BroilerCare.pptx # Slide Presentasi Sidang Skripsi (15 Slide)
+    ├── CF_ALGORITHM.md             # Dokumentasi matematis algoritma Certainty Factor
+    ├── DATA_DICTIONARY.md          # Kamus data lengkap penyakit, gejala, dan aturan CF
+    └── VALIDATION.md               # Hasil validasi 10 kasus uji terhadap jurnal referensi
 ```
 
 ---
 
-## 🚀 Cara Menjalankan Aplikasi Mobile & Integrasi Backend
+## Prasyarat & Cara Instalasi
 
-### 1. Menjalankan Aplikasi Mobile (Expo)
+### 1. Prasyarat Sistem
+- **Node.js** versi `18.18+` atau `20.x LTS`
+- **npm** versi `9+`
+- **Git**
+- Aplikasi **Expo Go** di smartphone Android/iOS, atau **Android Studio** (Android Emulator)
+
+### 2. Clone Repositori & Instal Dependensi
 ```bash
+git clone https://github.com/jayabelajar/broilercare.git
+cd broilercare
 npm install
+```
+*(Jika Anda membuka dari dalam workspace utama `d:\SKRIPSI\broilercare`, cukup jalankan `cd app && npm install`).*
+
+---
+
+## Konfigurasi Environment & Sinkronisasi Server
+
+1. Salin file `.env.example` menjadi `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Sesuaikan nilai variabel di dalam `.env`:
+   ```env
+   # Endpoint Sinkronisasi Next.js Backend (repo: https://github.com/jayabelajar/backendbroiler)
+   EXPO_PUBLIC_API_BASE_URL=http://localhost:3000/api/v1/sync
+
+   # Konfigurasi Supabase Cloud
+   EXPO_PUBLIC_SUPABASE_URL=https://cmysyjubtdosxapychqc.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_7mbXpTI_TFXr7gFYzlVlkQ_xpYcSq2q
+   ```
+3. **Catatan Penting Koneksi Jaringan Mobile:**
+   - **Web Browser (`npx expo start --web`):** Gunakan `http://localhost:3000/api/v1/sync`.
+   - **Android Emulator:** Gunakan `http://10.0.2.2:3000/api/v1/sync` (karena `localhost` di dalam emulator mengarah ke perangkat virtual Android itu sendiri).
+   - **Perangkat Fisik (HP Android/iOS):** Gunakan alamat IP LAN komputer server Anda (contoh: `http://192.168.1.15:3000/api/v1/sync`) atau URL deployment Vercel. Anda juga dapat mengubah URL ini kapan saja langsung dari menu **Profil $\rightarrow$ Konfigurasi Sinkronisasi Server** di dalam aplikasi tanpa perlu melakukan build ulang.
+
+---
+
+## Cara Menjalankan Aplikasi
+
+```bash
+# Menjalankan development server Expo (Metro Bundler)
 npx expo start
-```
-- Tekan `w` untuk membuka di **Expo Web** (`http://localhost:8081`), atau pindai QR code dengan aplikasi **Expo Go** / jalankan di perangkat Android (`npx expo run:android`).
 
-### 2. Menjalankan Backend & Panel Admin Next.js + Supabase
-Repository backend terpisah berada di [https://github.com/jayabelajar/backendbroiler](https://github.com/jayabelajar/backendbroiler) (atau folder lokal `backend/`):
-```bash
-cd backend
-npm install
-npm run dev
+# Menjalankan langsung di Android Emulator / perangkat Android yang terhubung via USB Debugging
+npx expo start --android
+
+# Menjalankan di Web Browser
+npx expo start --web
 ```
-- Panel Admin & REST API berjalan di **`http://localhost:3000`**.
-- Endpoint sinkronisasi mobile: **`http://localhost:3000/api/v1/sync`**.
-- Database Cloud Supabase: **`https://cmysyjubtdosxapychqc.supabase.co`**.
+
+### Akun Demo Default (Offline & Online)
+Aplikasi sudah menyediakan akun demo bawaan di SQLite lokal sehingga Anda bisa langsung masuk atau mendaftar akun baru:
+- **Username:** `peternak`
+- **Password:** `broiler123`
 
 ---
 
-## 🧪 Pengujian & Verifikasi Sistem
+## Cara Build File APK Android
 
-Jalankan rangkaian pengujian otomatis dari terminal:
+### Opsi A — Menggunakan EAS Build (Cloud Build Expo)
 ```bash
-# 1. Uji verifikasi matematis algoritma Certainty Factor (Tetelo 80.8% & CRD 99.2%)
+npm install -g eas-cli
+eas login
+eas build -p android --profile preview
+```
+
+### Opsi B — Build Lokal Menggunakan Gradle (Android SDK)
+```bash
+npx expo prebuild --platform android
+cd android
+./gradlew assembleRelease
+```
+File APK hasil build akan tersedia di `android/app/build/outputs/apk/release/app-release.apk`.
+
+---
+
+## Pengujian (Automated Testing)
+
+Proyek ini dilengkapi dengan skrip pengujian otomatis di folder `tests/` untuk memverifikasi keakuratan mesin Certainty Factor, keutuhan basis pengetahuan, kontrak sinkronisasi, serta konektivitas Supabase:
+
+```bash
+# 1. Uji akurasi perhitungan matematis Certainty Factor (Tetelo 80.8% & CRD 99.2%)
 node tests/test_cf.js
 
-# 2. Uji integrasi sinkronisasi API Mobile <-> Next.js Backend <-> Supabase Cloud
+# 2. Uji integrasi End-to-End (15 assertion: Seed, CF Engine, Supabase Cloud Health, & Kontrak Sync)
 node tests/test_sync_api.js
 
-# 3. Pemeriksaan tipe statis TypeScript
+# 3. Verifikasi tipe statis TypeScript
 npx tsc --noEmit
 ```
+
+Contoh output `node tests/test_sync_api.js`:
+```text
+==============================================================
+  BROILERCARE END-TO-END INTEGRATION & SYNC TEST SUITE
+==============================================================
+1. Testing Backend Seed & Schema Integrity...
+  [PASS] backend/data/seed.json exists
+  [PASS] backend/supabase/schema.sql exists
+  [PASS] Seed contains 13 diseases (found 13)
+  [PASS] Seed contains 35 unique symptoms (found 35)
+  [PASS] Seed contains 59 CF rules (found 59)
+  [PASS] Seed contains default users (found 2)
+  [PASS] All 59 diagnostic rules reference valid disease_id, symptom_id, and valid MB/MD ranges
+2. Testing Certainty Factor (CF) Engine against Seed Rules...
+  [PASS] Case 1 (Tetelo P04: G01=1.0, G17=1.0, G11=1.0) -> P04 Tetelo CF = 0.808 (80.8%)
+  [PASS] Case 2 (CRD P13: G03,G07,G08,G09,G02 @ 0.8) -> Top rank P13 CRD with 99.2%
+3. Testing Supabase Cloud Endpoint Connectivity...
+  [PASS] Supabase Auth Health (https://cmysyjubtdosxapychqc.supabase.co/auth/v1/health) returned HTTP 200
+  [PASS] Supabase REST API reachable & authenticated
+4. Testing Mobile App <-> Backend Two-Way Sync Contract...
+  [PASS] Mobile syncService.ts is configured with the target Supabase URL & publishable key
+  [PASS] Mobile syncService.ts supports two-way /api/v1/sync and knowledgeBase updates
+  [PASS] Mobile SQLite db.ts includes app_metadata (onboarding/session persistence) and sync_queue tables
+  [PASS] Mobile diagnosisStore.ts starts at Onboarding unless remember_session is persisted
+==============================================================
+  TEST SUMMARY: 15 passed, 0 failed
+==============================================================
+```
+
+---
+
+## Dokumen Skripsi & Presentasi
+
+Seluruh dokumen akademik yang berkaitan dengan proyek ini tersimpan rapi di direktori [`docs/`](./docs):
+- **`docs/Laporan Lengkap BroilerCare.pdf`** — Laporan Skripsi Lengkap (82 halaman, disusun menggunakan XeLaTeX).
+- **`docs/Laporan Lengkap BroilerCare.docx`** — Laporan Skripsi Lengkap dalam format Microsoft Word (`.docx`).
+- **`docs/Presentasi Skripsi BroilerCare.pptx`** — Slide Presentasi Sidang Skripsi (15 slide profesional).
+
+---
+
+## Repositori Terkait
+- **Backend & Web Admin Panel (Next.js + Supabase):** [`https://github.com/jayabelajar/backendbroiler`](https://github.com/jayabelajar/backendbroiler)
