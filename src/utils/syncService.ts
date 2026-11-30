@@ -16,6 +16,7 @@ export const SUPABASE_PUBLISHABLE_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_7mbXpTI_TFXr7gFYzlVlkQ_xpYcSq2q';
 export const DEFAULT_NEXTJS_BACKEND_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ||
+  process.env.EXPO_PUBLIC_BACKEND_API_URL ||
   (Platform.OS === 'android' ? 'http://10.0.2.2:3000/api/v1/sync' : 'http://localhost:3000/api/v1/sync');
 
 export interface SyncConfig {
