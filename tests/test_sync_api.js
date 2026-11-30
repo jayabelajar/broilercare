@@ -32,8 +32,11 @@ async function runTests() {
 
   // 1. Test Knowledge Base Seed Integrity
   console.log('1. Testing Backend Seed & Schema Integrity...');
-  const seedPath = path.join(__dirname, '..', 'backend', 'data', 'seed.json');
-  const schemaPath = path.join(__dirname, '..', 'backend', 'supabase', 'schema.sql');
+  const backendRoot = fs.existsSync(path.join(__dirname, '..', '..', 'backend'))
+    ? path.join(__dirname, '..', '..', 'backend')
+    : path.join(__dirname, '..', 'backend');
+  const seedPath = path.join(backendRoot, 'data', 'seed.json');
+  const schemaPath = path.join(backendRoot, 'supabase', 'schema.sql');
   assert(fs.existsSync(seedPath), 'backend/data/seed.json exists');
   assert(fs.existsSync(schemaPath), 'backend/supabase/schema.sql exists');
 

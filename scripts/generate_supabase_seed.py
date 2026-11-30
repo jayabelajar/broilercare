@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT / "backend"
+BACKEND = ROOT.parent / "backend" if (ROOT.parent / "backend").exists() else ROOT / "backend"
 SUPABASE_DIR = BACKEND / "supabase"
 DATA_DIR = BACKEND / "data"
 SUPABASE_DIR.mkdir(parents=True, exist_ok=True)
