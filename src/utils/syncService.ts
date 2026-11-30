@@ -10,9 +10,13 @@ import {
 } from '../database/db';
 import { Disease, Symptom, DiagnosticRule } from '../core/certainty-factor/types';
 
-export const SUPABASE_URL = 'https://cmysyjubtdosxapychqc.supabase.co';
-export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_7mbXpTI_TFXr7gFYzlVlkQ_xpYcSq2q';
-export const DEFAULT_NEXTJS_BACKEND_URL = 'http://localhost:3000/api/v1/sync';
+export const SUPABASE_URL =
+  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://cmysyjubtdosxapychqc.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_7mbXpTI_TFXr7gFYzlVlkQ_xpYcSq2q';
+export const DEFAULT_NEXTJS_BACKEND_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL ||
+  (Platform.OS === 'android' ? 'http://10.0.2.2:3000/api/v1/sync' : 'http://localhost:3000/api/v1/sync');
 
 export interface SyncConfig {
   endpointUrl: string;
@@ -69,9 +73,10 @@ export async function checkInternetConnection(): Promise<boolean> {
 
     // 1. Check Next.js local/configured backend first
     try {
+      const cfg = await getSyncConfig();
       const c1 = new AbortController();
       const t1 = setTimeout(() => c1.abort(), 2500);
-      const r1 = await fetch(DEFAULT_NEXTJS_BACKEND_URL, { method: 'GET', signal: c1.signal });
+      const r1 = await fetch(cfg.endpointUrl || DEFAULT_NEXTJS_BACKEND_URL, { method: 'GET', signal: c1.signal });
       clearTimeout(t1);
       if (r1.ok) return true;
     } catch (_) {}
