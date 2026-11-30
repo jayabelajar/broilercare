@@ -18,9 +18,10 @@ export const ConfidencePickerScreen: React.FC = () => {
   const setSymptomConfidence = useDiagnosisStore((s) => s.setSymptomConfidence);
   const setActiveScreen = useDiagnosisStore((s) => s.setActiveScreen);
   const calculateResult = useDiagnosisStore((s) => s.calculateResult);
+  const symptomsList = useDiagnosisStore((s) => s.symptomsList);
 
   const selectedSymptomData = selectedSymptoms
-    .map((id) => SYMPTOMS.find((s) => s.id === id))
+    .map((id) => symptomsList.find((s) => s.id === id || s.code === id))
     .filter(Boolean);
 
   return (

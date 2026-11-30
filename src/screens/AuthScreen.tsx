@@ -22,12 +22,15 @@ export const AuthScreen: React.FC = () => {
   const login = useDiagnosisStore((s) => s.login);
   const register = useDiagnosisStore((s) => s.register);
   const guestLogin = useDiagnosisStore((s) => s.guestLogin);
+  const rememberSession = useDiagnosisStore((s) => s.rememberSession);
+  const setRememberSession = useDiagnosisStore((s) => s.setRememberSession);
+  const setActiveScreen = useDiagnosisStore((s) => s.setActiveScreen);
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [farmName, setFarmName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('peternak@broilercare.id');
+  const [password, setPassword] = useState('123456');
   const [selectedAvatar, setSelectedAvatar] = useState('👨‍🌾');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -57,7 +60,7 @@ export const AuthScreen: React.FC = () => {
         return;
       }
       setLoading(true);
-      const res = await login(email.trim(), password.trim());
+      const res = await login(email.trim(), password.trim(), rememberSession);
       setLoading(false);
       if (!res.success) {
         showAlert('Gagal Masuk', res.message || 'Email atau kata sandi tidak cocok.');
@@ -73,7 +76,8 @@ export const AuthScreen: React.FC = () => {
         farmName.trim(),
         email.trim(),
         password.trim(),
-        selectedAvatar
+        selectedAvatar,
+        rememberSession
       );
       setLoading(false);
       if (!res.success) {
@@ -93,7 +97,7 @@ export const AuthScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Compact 1-line responsive Header (Icon + Teks + Deskripsi Ringkas) */}
+        {/* Compact 1-line responsive Header */}
         <View style={styles.headerCompact}>
           <View style={styles.logoBadgeCompact}>
             <Ionicons name="medkit" size={20} color="#FFFFFF" />
@@ -141,8 +145,8 @@ export const AuthScreen: React.FC = () => {
           </Text>
           <Text style={styles.formSubtitle} numberOfLines={1}>
             {mode === 'login'
-              ? 'Kelola riwayat diagnosis secara offline & aman.'
-              : 'Daftarkan peternakan untuk arsip diagnosis lokal.'}
+              ? 'Kelola riwayat diagnosis secara offline & sinkron ke server.'
+              : 'Daftarkan peternakan untuk arsip diagnosis lokal & cloud.'}
           </Text>
 
           {mode === 'register' && (
@@ -236,6 +240,25 @@ export const AuthScreen: React.FC = () => {
             </View>
           </View>
 
+          {/* Remember Session Checkbox */}
+          <TouchableOpacity
+            style={styles.rememberRow}
+            activeOpacity={0.75}
+            onPress={() => setRememberSession(!rememberSession)}
+          >
+            <View style={[styles.checkboxBox, rememberSession && styles.checkboxBoxActive]}>
+              {rememberSession && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rememberTitle}>Simpan Sesi Login di Perangkat Ini</Text>
+              <Text style={styles.rememberSub}>
+                {rememberSession
+                  ? 'Langsung masuk ke Beranda saat aplikasi dijalankan ulang.'
+                  : 'Jika tidak dicentang, aplikasi akan memulai dari Onboarding saat dibuka ulang.'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
           {/* Submit Button */}
           <TouchableOpacity
             style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
@@ -257,22 +280,31 @@ export const AuthScreen: React.FC = () => {
 
           {/* Quick Demo Hint */}
           <View style={styles.hintWrap}>
-            <Ionicons name="shield-checkmark-outline" size={13} color={COLORS.brand} />
+            <Ionicons name="cloud-done-outline" size={13} color={COLORS.brand} />
             <Text style={styles.hintText}>
-              Penyimpanan lokal SQLite 100% aman di perangkat ini.
+              Penyimpanan SQLite lokal & sinkronisasi otomatis ke server backend.
             </Text>
           </View>
         </View>
 
-        {/* Guest Access Alternative */}
+        {/* Guest Access & Back to Onboarding */}
         <View style={styles.guestSection}>
           <TouchableOpacity
             style={styles.guestBtn}
             activeOpacity={0.7}
-            onPress={guestLogin}
+            onPress={() => guestLogin(rememberSession)}
           >
             <Ionicons name="flash-outline" size={15} color={COLORS.muted} />
             <Text style={styles.guestText}>Mode Tamu (Uji Coba Langsung)</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.guestBtn}
+            activeOpacity={0.7}
+            onPress={() => setActiveScreen('onboarding')}
+          >
+            <Ionicons name="information-circle-outline" size={15} color={COLORS.brand} />
+            <Text style={[styles.guestText, { color: COLORS.brand }]}>Lihat Kembali Pengenalan (Onboarding)</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -471,6 +503,44 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     color: COLORS.ink
   },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: COLORS.muted,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1
+  },
+  checkboxBoxActive: {
+    backgroundColor: COLORS.brand,
+    borderColor: COLORS.brand
+  },
+  rememberTitle: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.ink
+  },
+  rememberSub: {
+    fontSize: 10.5,
+    fontFamily: FONTS.regular,
+    color: COLORS.muted,
+    marginTop: 1,
+    lineHeight: 14
+  },
   submitBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -509,13 +579,14 @@ const styles = StyleSheet.create({
   },
   guestSection: {
     alignItems: 'center',
-    marginTop: 14
+    marginTop: 12,
+    gap: 4
   },
   guestBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 10
   },
   guestText: {

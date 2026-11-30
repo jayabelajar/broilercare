@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   Linking,
   Modal,
   TextInput,
-  Platform
+  ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../constants/theme';
@@ -26,6 +26,16 @@ export const ProfileScreen: React.FC = () => {
   const resetAll = useDiagnosisStore((s) => s.resetAll);
   const updateProfile = useDiagnosisStore((s) => s.updateProfile);
 
+  // Cloud Sync State & Actions
+  const isOnline = useDiagnosisStore((s) => s.isOnline);
+  const isSyncing = useDiagnosisStore((s) => s.isSyncing);
+  const pendingSyncCount = useDiagnosisStore((s) => s.pendingSyncCount);
+  const lastSyncedAt = useDiagnosisStore((s) => s.lastSyncedAt);
+  const syncConfig = useDiagnosisStore((s) => s.syncConfig);
+  const syncNow = useDiagnosisStore((s) => s.syncNow);
+  const updateSyncSettings = useDiagnosisStore((s) => s.updateSyncSettings);
+  const refreshSyncStats = useDiagnosisStore((s) => s.refreshSyncStats);
+
   // Edit Profile Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editName, setEditName] = useState(user?.name || '');
@@ -33,10 +43,20 @@ export const ProfileScreen: React.FC = () => {
   const [editAvatar, setEditAvatar] = useState(user?.avatar || '👨‍🌾');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Cloud Sync Config Modal State
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [endpointInput, setEndpointInput] = useState(syncConfig.endpointUrl);
+  const [apiKeyInput, setApiKeyInput] = useState(syncConfig.apiKey);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(syncConfig.autoSync);
+
   // Custom UI Action Modals
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
   const [isResetModalVisible, setIsResetModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    refreshSyncStats();
+  }, []);
 
   const openEditModal = () => {
     setEditName(user?.name || '');
@@ -44,6 +64,13 @@ export const ProfileScreen: React.FC = () => {
     setEditAvatar(user?.avatar || '👨‍🌾');
     setErrorMessage(null);
     setIsEditModalOpen(true);
+  };
+
+  const openSyncModal = () => {
+    setEndpointInput(syncConfig.endpointUrl);
+    setApiKeyInput(syncConfig.apiKey);
+    setAutoSyncEnabled(syncConfig.autoSync);
+    setIsSyncModalOpen(true);
   };
 
   const handleSaveProfile = async () => {
@@ -59,6 +86,15 @@ export const ProfileScreen: React.FC = () => {
     } else {
       setErrorMessage('Gagal menyimpan profil ke database lokal.');
     }
+  };
+
+  const handleSaveSyncConfig = async () => {
+    await updateSyncSettings({
+      endpointUrl: endpointInput.trim() || 'https://api.broilercare.id/v1/sync',
+      apiKey: apiKeyInput.trim(),
+      autoSync: autoSyncEnabled
+    });
+    setIsSyncModalOpen(false);
   };
 
   const handleOpenDOI = () => {
@@ -119,9 +155,76 @@ export const ProfileScreen: React.FC = () => {
             <Text style={styles.statLabel}>Database Lokal</Text>
           </View>
           <View style={[styles.statBox, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
-            <Text style={[styles.statNumber, { color: COLORS.brand }]}>v1.0</Text>
-            <Text style={styles.statLabel}>Mesin CF</Text>
+            <Text style={[styles.statNumber, { color: COLORS.brand }]}>
+              {pendingSyncCount === 0 ? 'Sinkron' : `${pendingSyncCount} Antri`}
+            </Text>
+            <Text style={styles.statLabel}>Status Cloud</Text>
           </View>
+        </View>
+
+        {/* CLOUD SYNCHRONIZATION CARD */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Sinkronisasi Server Backend</Text>
+          <TouchableOpacity onPress={openSyncModal}>
+            <Text style={styles.configLink}>Atur Endpoint</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.syncCard}>
+          <View style={styles.syncHeaderRow}>
+            <View style={styles.syncStatusWrap}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isOnline ? COLORS.success : '#F59E0B' }
+                ]}
+              />
+              <Text style={styles.syncStatusTitle}>
+                {isOnline ? 'Terhubung ke Internet (Online)' : 'Mode Kandang (Offline SQLite)'}
+              </Text>
+            </View>
+            <View style={styles.autoSyncPill}>
+              <Text style={styles.autoSyncPillText}>
+                {syncConfig.autoSync ? 'Auto-Sync Aktif' : 'Manual Sync'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.syncEndpointText} numberOfLines={1}>
+            Endpoint: {syncConfig.endpointUrl}
+          </Text>
+
+          <View style={styles.syncMetricsRow}>
+            <View style={styles.syncMetricItem}>
+              <Text style={styles.syncMetricLabel}>Antrian Lokal</Text>
+              <Text style={styles.syncMetricVal}>
+                {pendingSyncCount} Data {pendingSyncCount > 0 ? 'Tertunda' : 'Tersinkron'}
+              </Text>
+            </View>
+            <View style={styles.syncMetricItem}>
+              <Text style={styles.syncMetricLabel}>Sinkronisasi Terakhir</Text>
+              <Text style={styles.syncMetricVal}>{lastSyncedAt || 'Belum pernah'}</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.syncNowBtn, isSyncing && { opacity: 0.7 }]}
+            activeOpacity={0.85}
+            disabled={isSyncing}
+            onPress={() => syncNow()}
+          >
+            {isSyncing ? (
+              <>
+                <ActivityIndicator size="small" color="#FFFFFF" />
+                <Text style={styles.syncNowBtnText}>Menyinkronkan ke Server...</Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="sync" size={16} color="#FFFFFF" />
+                <Text style={styles.syncNowBtnText}>Sinkronkan Sekarang ke Server</Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
 
         {/* System Specs Bento */}
@@ -148,7 +251,7 @@ export const ProfileScreen: React.FC = () => {
           </View>
           <View style={[styles.specRow, { borderBottomWidth: 0 }]}>
             <Text style={styles.specLabel}>Arsitektur:</Text>
-            <Text style={styles.specValue}>100% Offline-First SQLite Storage</Text>
+            <Text style={styles.specValue}>Offline-First SQLite + Cloud Sync Queue</Text>
           </View>
         </View>
 
@@ -185,7 +288,7 @@ export const ProfileScreen: React.FC = () => {
             onPress={() => setIsLogoutModalVisible(true)}
           >
             <Ionicons name="log-out-outline" size={17} color={COLORS.muted} />
-            <Text style={styles.outlineActionText}>Keluar dari Akun</Text>
+            <Text style={styles.outlineActionText}>Keluar dari Akun (Hapus Sesi)</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -216,7 +319,6 @@ export const ProfileScreen: React.FC = () => {
             </View>
 
             <ScrollView contentContainerStyle={styles.modalBody} showsVerticalScrollIndicator={false}>
-              {/* Choose 12 Avatars */}
               <Text style={styles.modalLabel}>Pilih Avatar Karakter (12 Pilihan)</Text>
               <View style={styles.avatarPickRow}>
                 {AVATARS.map((av) => {
@@ -233,7 +335,6 @@ export const ProfileScreen: React.FC = () => {
                 })}
               </View>
 
-              {/* Name Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.modalLabel}>Nama Lengkap Peternak</Text>
                 <TextInput
@@ -245,7 +346,6 @@ export const ProfileScreen: React.FC = () => {
                 />
               </View>
 
-              {/* Farm Name Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.modalLabel}>Nama Usaha / Peternakan</Text>
                 <TextInput
@@ -275,11 +375,79 @@ export const ProfileScreen: React.FC = () => {
         </View>
       </Modal>
 
+      {/* Cloud Sync Settings Modal */}
+      <Modal
+        visible={isSyncModalOpen}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setIsSyncModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Pengaturan Server Backend</Text>
+              <TouchableOpacity onPress={() => setIsSyncModalOpen(false)}>
+                <Ionicons name="close" size={20} color={COLORS.ink} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.modalBody} showsVerticalScrollIndicator={false}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.modalLabel}>URL Endpoint REST API Server</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  value={endpointInput}
+                  onChangeText={setEndpointInput}
+                  placeholder="https://api.broilercare.id/v1/sync"
+                  placeholderTextColor={COLORS.subtle}
+                  autoCapitalize="none"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.modalLabel}>Token / API Key Otorisasi (Opsional)</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  value={apiKeyInput}
+                  onChangeText={setApiKeyInput}
+                  placeholder="Bearer token atau API key server"
+                  placeholderTextColor={COLORS.subtle}
+                  autoCapitalize="none"
+                />
+              </View>
+
+              <TouchableOpacity
+                style={styles.autoSyncToggleRow}
+                activeOpacity={0.75}
+                onPress={() => setAutoSyncEnabled(!autoSyncEnabled)}
+              >
+                <View style={[styles.checkboxBox, autoSyncEnabled && styles.checkboxBoxActive]}>
+                  {autoSyncEnabled && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>Sinkronisasi Otomatis Saat Ada Internet</Text>
+                  <Text style={styles.academicAuthors}>
+                    Secara otomatis mengirim antrian diagnosis offline dari SQLite ke server backend begitu koneksi internet tersedia.
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.saveBtn}
+                onPress={handleSaveSyncConfig}
+              >
+                <Text style={styles.saveBtnText}>Simpan Konfigurasi Server</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Styled Logout Confirm Modal */}
       <ConfirmModal
         visible={isLogoutModalVisible}
         title="Keluar dari Akun"
-        message="Anda akan keluar dari sesi ini. Data diagnosis tetap tersimpan di database lokal."
+        message="Sesi login aktif akan dihapus. Data diagnosis lokal tetap aman di database SQLite."
         icon="log-out-outline"
         iconColor={COLORS.brand}
         iconBg={COLORS.brandLight}
@@ -297,7 +465,7 @@ export const ProfileScreen: React.FC = () => {
       <ConfirmModal
         visible={isResetModalVisible}
         title="Reset Sistem Aplikasi"
-        message="Seluruh catatan diagnosis lokal, preferensi akun, dan sesi akan direset ke kondisi awal."
+        message="Seluruh catatan diagnosis lokal, preferensi akun, dan sesi akan direset ke tampilan awal Onboarding."
         icon="refresh"
         iconColor={COLORS.danger}
         iconBg="#FEE2E2"
@@ -414,7 +582,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   statNumber: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: FONTS.extraBold,
     color: COLORS.brand
   },
@@ -427,10 +595,102 @@ const styles = StyleSheet.create({
   sectionHeader: {
     marginTop: 4
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4
+  },
   sectionTitle: {
     fontSize: 14,
     fontFamily: FONTS.bold,
     color: COLORS.ink
+  },
+  configLink: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.brand
+  },
+  syncCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    gap: 10
+  },
+  syncHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  syncStatusWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7
+  },
+  statusDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5
+  },
+  syncStatusTitle: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.ink
+  },
+  autoSyncPill: {
+    backgroundColor: COLORS.brandLight,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6
+  },
+  autoSyncPillText: {
+    fontSize: 10,
+    fontFamily: FONTS.bold,
+    color: COLORS.brand
+  },
+  syncEndpointText: {
+    fontSize: 11,
+    fontFamily: FONTS.regular,
+    color: COLORS.muted
+  },
+  syncMetricsRow: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.canvas,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.lineSubtle,
+    gap: 12
+  },
+  syncMetricItem: {
+    flex: 1
+  },
+  syncMetricLabel: {
+    fontSize: 10,
+    fontFamily: FONTS.medium,
+    color: COLORS.muted
+  },
+  syncMetricVal: {
+    fontSize: 11.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.ink,
+    marginTop: 2
+  },
+  syncNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.brand,
+    borderRadius: 12,
+    paddingVertical: 11
+  },
+  syncNowBtnText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bold,
+    color: '#FFFFFF'
   },
   specsCard: {
     backgroundColor: COLORS.surface,
@@ -611,6 +871,31 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONTS.medium,
     color: COLORS.danger
+  },
+  autoSyncToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: COLORS.canvas,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.line
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: COLORS.muted,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2
+  },
+  checkboxBoxActive: {
+    backgroundColor: COLORS.brand,
+    borderColor: COLORS.brand
   },
   saveBtn: {
     backgroundColor: COLORS.brand,

@@ -15,6 +15,10 @@ export const HomeScreen: React.FC = () => {
   const openTestBench = useDiagnosisStore((s) => s.openTestBench);
   const history = useDiagnosisStore((s) => s.history);
   const openDiseaseDetail = useDiagnosisStore((s) => s.openDiseaseDetail);
+  const isOnline = useDiagnosisStore((s) => s.isOnline);
+  const isSyncing = useDiagnosisStore((s) => s.isSyncing);
+  const pendingSyncCount = useDiagnosisStore((s) => s.pendingSyncCount);
+  const syncNow = useDiagnosisStore((s) => s.syncNow);
 
   const [period, setPeriod] = useState<FilterPeriod>('mingguan');
 
@@ -84,6 +88,35 @@ export const HomeScreen: React.FC = () => {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
       >
+        {/* COMPACT CLOUD SYNC STATUS BANNER */}
+        <TouchableOpacity
+          style={styles.syncStatusBar}
+          activeOpacity={0.8}
+          onPress={() => syncNow()}
+        >
+          <View style={styles.syncStatusLeft}>
+            <View
+              style={[
+                styles.syncIndicatorDot,
+                { backgroundColor: isOnline ? COLORS.success : '#F59E0B' }
+              ]}
+            />
+            <Text style={styles.syncStatusLabel} numberOfLines={1}>
+              {isSyncing
+                ? 'Menyinkronkan ke server backend...'
+                : isOnline
+                  ? pendingSyncCount > 0
+                    ? `Online • ${pendingSyncCount} data siap sinkron ke server`
+                    : 'Online • Tersinkron dengan Server Backend'
+                  : `Mode Offline SQLite • ${pendingSyncCount} antrian sinkron`}
+            </Text>
+          </View>
+          <View style={styles.syncActionChip}>
+            <Ionicons name="sync" size={12} color={COLORS.brand} />
+            <Text style={styles.syncActionChipText}>Sinkron</Text>
+          </View>
+        </TouchableOpacity>
+
         {/* HERO ACTIVITY CARD (Bento Kurva Filter Aktif) */}
         <View style={styles.activityCard}>
           <View style={styles.activityHeader}>
@@ -316,6 +349,50 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 24
+  },
+  syncStatusBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    marginBottom: 12
+  },
+  syncStatusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 8
+  },
+  syncIndicatorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4
+  },
+  syncStatusLabel: {
+    fontSize: 11,
+    fontFamily: FONTS.semiBold,
+    color: COLORS.inkSecondary,
+    flex: 1
+  },
+  syncActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.brandLight,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8
+  },
+  syncActionChipText: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.brand
   },
   activityCard: {
     backgroundColor: COLORS.surface,

@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Separate Backend Repo (pushed to https://github.com/jayabelajar/backendbroiler)
+backend/
+
 # Expo
 .expo/
 dist/

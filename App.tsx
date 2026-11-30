@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View, ActivityIndicator, Platform } from 'react-native';
+import { StyleSheet, View, ActivityIndicator, Platform, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -38,19 +38,52 @@ export default function App() {
   });
 
   const initAppDB = useDiagnosisStore((s) => s.initAppDB);
+  const isDBReady = useDiagnosisStore((s) => s.isDBReady);
   const hasOnboarded = useDiagnosisStore((s) => s.hasOnboarded);
   const user = useDiagnosisStore((s) => s.user);
   const activeTab = useDiagnosisStore((s) => s.activeTab);
   const activeScreen = useDiagnosisStore((s) => s.activeScreen);
   const isNotificationModalOpen = useDiagnosisStore((s) => s.isNotificationModalOpen);
   const closeNotificationModal = useDiagnosisStore((s) => s.closeNotificationModal);
+  const checkConnectivityAndSync = useDiagnosisStore((s) => s.checkConnectivityAndSync);
 
-  // Initialize SQLite Local Database on app startup
+  // Initialize SQLite Local Database & Session on app startup
   useEffect(() => {
     initAppDB();
   }, []);
 
-  if (!fontsLoaded) {
+  // Automatically detect network recovery / app foreground to sync pending SQLite queue with backend server
+  useEffect(() => {
+    if (!isDBReady) return;
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkConnectivityAndSync(true);
+      }
+    });
+
+    let handleOnline: (() => void) | null = null;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      handleOnline = () => {
+        checkConnectivityAndSync(false);
+      };
+      window.addEventListener('online', handleOnline);
+    }
+
+    const interval = setInterval(() => {
+      checkConnectivityAndSync(true);
+    }, 30000);
+
+    return () => {
+      sub.remove();
+      clearInterval(interval);
+      if (handleOnline && typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline);
+      }
+    };
+  }, [isDBReady]);
+
+  if (!fontsLoaded || !isDBReady) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.brand} />

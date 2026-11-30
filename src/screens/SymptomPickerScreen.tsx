@@ -38,6 +38,7 @@ export const SymptomPickerScreen: React.FC = () => {
   const selectedCategory = useDiagnosisStore((s) => s.selectedCategory);
   const setSelectedCategory = useDiagnosisStore((s) => s.setSelectedCategory);
   const flockInfo = useDiagnosisStore((s) => s.flockInfo);
+  const symptomsList = useDiagnosisStore((s) => s.symptomsList);
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -51,7 +52,7 @@ export const SymptomPickerScreen: React.FC = () => {
 
     return categoriesToInclude
       .map((cat) => {
-        let items = SYMPTOMS.filter((s) => s.category === cat);
+        let items = symptomsList.filter((s) => s.category === cat);
         if (q) {
           items = items.filter(
             (s) =>
@@ -67,7 +68,7 @@ export const SymptomPickerScreen: React.FC = () => {
         };
       })
       .filter((section) => section.items.length > 0);
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, symptomsList]);
 
   const canProceed = selectedSymptoms.length >= 2;
 

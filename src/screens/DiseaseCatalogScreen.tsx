@@ -19,6 +19,7 @@ type RiskFilter = 'SEMUA' | 'KRITIS' | 'TINGGI' | 'SEDANG';
 
 export const DiseaseCatalogScreen: React.FC = () => {
   const openDiseaseDetail = useDiagnosisStore((s) => s.openDiseaseDetail);
+  const diseasesList = useDiagnosisStore((s) => s.diseasesList);
   const [searchQuery, setSearchQuery] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('SEMUA');
   const [isSearchHidden, setIsSearchHidden] = useState(false);
@@ -35,7 +36,7 @@ export const DiseaseCatalogScreen: React.FC = () => {
   };
 
   const filteredDiseases = useMemo(() => {
-    let result = DISEASES;
+    let result = diseasesList;
 
     // Filter by risk
     if (riskFilter !== 'SEMUA') {
@@ -55,7 +56,7 @@ export const DiseaseCatalogScreen: React.FC = () => {
     }
 
     return result;
-  }, [searchQuery, riskFilter]);
+  }, [searchQuery, riskFilter, diseasesList]);
 
   return (
     <View style={styles.container}>

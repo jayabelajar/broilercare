@@ -27,6 +27,7 @@ const SwipeableHistoryCard: React.FC<SwipeableCardProps> = ({ record, onPress, o
   const pan = useRef(new Animated.Value(0)).current;
   const isHighRisk = record.riskLevel === 'KRITIS' || record.riskLevel === 'TINGGI';
   const matchedDisease = DISEASES.find((d) => d.id === record.diseaseId);
+  const isSynced = record.syncStatus === 'SYNCED';
 
   const panResponder = useRef(
     PanResponder.create({
@@ -143,7 +144,17 @@ const SwipeableHistoryCard: React.FC<SwipeableCardProps> = ({ record, onPress, o
 
           {matchedDisease && (
             <View style={styles.recordFooter}>
-              <Text style={styles.footerHint}>Ketuk untuk lihat penanganan &rarr;</Text>
+              <View style={styles.syncStatusPill}>
+                <Ionicons
+                  name={isSynced ? 'cloud-done' : 'cloud-upload-outline'}
+                  size={12}
+                  color={isSynced ? COLORS.success : '#D97706'}
+                />
+                <Text style={[styles.syncStatusText, { color: isSynced ? COLORS.success : '#D97706' }]}>
+                  {isSynced ? 'Tersinkron Server' : 'Antrian Offline SQLite'}
+                </Text>
+              </View>
+              <Text style={styles.footerHint}>Penanganan &rarr;</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -607,7 +618,19 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.lineSubtle,
     paddingTop: 8,
-    marginTop: 4
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  syncStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  syncStatusText: {
+    fontSize: 10,
+    fontFamily: FONTS.semiBold
   },
   footerHint: {
     fontSize: 10.5,

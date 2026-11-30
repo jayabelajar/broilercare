@@ -1,13 +1,12 @@
 import { create } from 'zustand';
-import { Disease, DiseaseDiagnosisResult } from '../core/certainty-factor/types';
-import { DISEASES, DIAGNOSTIC_RULES, RESEARCH_SAMPLES } from '../data/knowledgeBase';
+import { Disease, Symptom, DiagnosticRule, DiseaseDiagnosisResult } from '../core/certainty-factor/types';
+import { DISEASES, SYMPTOMS, DIAGNOSTIC_RULES, RESEARCH_SAMPLES } from '../data/knowledgeBase';
 import { diagnoseDiseases } from '../core/certainty-factor/calculateCF';
 import {
   initDatabase,
   dbLoginUser,
   dbRegisterUser,
   dbUpdateUserProfile,
-  dbGetDefaultUser,
   dbSaveDiagnosis,
   dbGetDiagnosisHistory,
   dbDeleteSingleDiagnosis,
@@ -16,9 +15,23 @@ import {
   dbGetNotifications,
   dbMarkNotificationsRead,
   dbClearNotifications,
+  dbSaveActiveSession,
+  dbClearActiveSession,
+  dbGetSavedSessionUser,
+  dbGetPendingSyncQueue,
+  dbGetMetadata,
   DBDiagnosisRecord,
-  DBNotification
+  DBNotification,
+  SyncStatus
 } from '../database/db';
+import {
+  checkInternetConnection,
+  getSyncConfig,
+  saveSyncConfig,
+  syncPendingDataWithBackend,
+  SyncConfig,
+  SyncRunResult
+} from '../utils/syncService';
 
 export interface UserProfile {
   id: string;
@@ -44,6 +57,9 @@ export interface HistoryRecord {
   populationCount?: number;
   notes?: string;
   createdTimestamp?: number;
+  syncStatus?: SyncStatus;
+  syncedAt?: string | null;
+  remoteId?: string | null;
 }
 
 export interface FlockInfo {
@@ -64,9 +80,32 @@ export type ActiveScreen =
   | 'diagnosis_confidence'
   | 'diagnosis_result';
 
+function mapDBRecordToHistory(h: DBDiagnosisRecord): HistoryRecord {
+  return {
+    id: h.id,
+    userId: h.user_id,
+    date: h.date,
+    time: h.time,
+    diseaseName: h.disease_name,
+    diseaseId: h.disease_id,
+    percentage: h.percentage,
+    symptomsCount: h.symptoms_count,
+    riskLevel: h.risk_level,
+    cageName: h.cage_name || 'Kandang Utama',
+    chickenAge: h.chicken_age,
+    populationCount: h.population_count,
+    notes: h.notes,
+    createdTimestamp: h.created_timestamp,
+    syncStatus: h.sync_status || 'PENDING_SYNC',
+    syncedAt: h.synced_at || null,
+    remoteId: h.remote_id || null
+  };
+}
+
 interface DiagnosisState {
   hasOnboarded: boolean;
   user: UserProfile | null;
+  rememberSession: boolean;
   activeTab: TabKey;
   activeScreen: ActiveScreen;
   flockInfo: FlockInfo;
@@ -82,14 +121,27 @@ interface DiagnosisState {
   offlineNotification: string | null;
   isDBReady: boolean;
 
+  // Dynamic Knowledge Base (synced with Next.js Admin Panel & Supabase)
+  diseasesList: Disease[];
+  symptomsList: Symptom[];
+  rulesList: DiagnosticRule[];
+
+  // Cloud Sync State
+  isOnline: boolean;
+  isSyncing: boolean;
+  pendingSyncCount: number;
+  lastSyncedAt: string | null;
+  syncConfig: SyncConfig;
+
   // Actions
   initAppDB: () => Promise<void>;
   finishOnboarding: () => void;
-  login: (email: string, password?: string) => Promise<{ success: boolean; message?: string }>;
-  register: (name: string, farmName: string, email: string, password?: string, avatar?: string) => Promise<{ success: boolean; message?: string }>;
+  setRememberSession: (remember: boolean) => void;
+  login: (email: string, password?: string, rememberSession?: boolean) => Promise<{ success: boolean; message?: string }>;
+  register: (name: string, farmName: string, email: string, password?: string, avatar?: string, rememberSession?: boolean) => Promise<{ success: boolean; message?: string }>;
   updateProfile: (name: string, farmName: string, avatar?: string) => Promise<boolean>;
-  guestLogin: () => void;
-  logout: () => void;
+  guestLogin: (rememberSession?: boolean) => Promise<void>;
+  logout: () => Promise<void>;
   setActiveTab: (tab: TabKey) => void;
   setActiveScreen: (screen: ActiveScreen) => void;
   setFlockInfo: (info: Partial<FlockInfo>) => void;
@@ -113,20 +165,21 @@ interface DiagnosisState {
   refreshHistory: () => Promise<void>;
   resetAll: () => Promise<void>;
   dismissNotification: () => void;
+
+  // Cloud Sync Actions
+  checkConnectivityAndSync: (silent?: boolean) => Promise<SyncRunResult | null>;
+  syncNow: () => Promise<SyncRunResult>;
+  updateSyncSettings: (config: Partial<SyncConfig>) => Promise<void>;
+  refreshSyncStats: () => Promise<void>;
 }
 
 export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
-  hasOnboarded: true,
-  user: {
-    id: 'USR-SEED-01',
-    name: 'Budi Santoso',
-    farmName: 'Berkah Broiler Farm',
-    email: 'peternak@broilercare.id',
-    location: 'Ciamis, Jawa Barat',
-    avatar: '👨‍🌾'
-  },
+  // Default on fresh app start / reload: start at Onboarding unless a saved login session exists in SQLite
+  hasOnboarded: false,
+  user: null,
+  rememberSession: true,
   activeTab: 'beranda',
-  activeScreen: 'main',
+  activeScreen: 'onboarding',
   flockInfo: {
     cageName: 'Kandang 1',
     chickenAge: 21,
@@ -141,79 +194,84 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
   offlineNotification: null,
   isNotificationModalOpen: false,
   isDBReady: false,
-  notifications: [
-    {
-      id: 'NOTIF-INIT-1',
-      user_id: 'USR-SEED-01',
-      title: 'Selamat Datang di BroilerCare!',
-      message: 'Sistem siap membantu diagnosis kesehatan ayam broiler Anda dengan metode Certainty Factor.',
-      date: '8 Nov 2026',
-      time: '18:30',
-      is_read: 0,
-      type: 'system',
-      created_timestamp: Date.now()
-    }
-  ],
-  history: [
-    {
-      id: 'HIST-INIT-1',
-      userId: 'USR-SEED-01',
-      date: '8 Nov 2026',
-      time: '18:30',
-      diseaseName: 'CRD (Chronic Respiratory Disease)',
-      diseaseId: 'P13',
-      percentage: 99,
-      symptomsCount: 5,
-      riskLevel: 'SEDANG',
-      cageName: 'Kandang 1 - Postal',
-      chickenAge: 24,
-      populationCount: 5000,
-      notes: 'Ayam tampak lesu dan ngorok di malam hari saat suhu dingin',
-      createdTimestamp: Date.now() - 86400000
-    }
-  ],
+  notifications: [],
+  history: [],
   selectedDiseaseDetail: null,
   isTestBenchOpen: false,
+
+  // Initial local knowledge base (updated dynamically when synced with Next.js / Supabase)
+  diseasesList: DISEASES,
+  symptomsList: SYMPTOMS,
+  rulesList: DIAGNOSTIC_RULES,
+
+  // Cloud Sync initial state
+  isOnline: false,
+  isSyncing: false,
+  pendingSyncCount: 0,
+  lastSyncedAt: null,
+  syncConfig: {
+    endpointUrl: 'http://localhost:3000/api/v1/sync',
+    apiKey: 'sb_publishable_7mbXpTI_TFXr7gFYzlVlkQ_xpYcSq2q',
+    autoSync: true
+  },
 
   initAppDB: async () => {
     try {
       await initDatabase();
-      const defaultUser = await dbGetDefaultUser();
-      const user = defaultUser ? {
-        id: defaultUser.id,
-        name: defaultUser.name,
-        farmName: defaultUser.farm_name,
-        email: defaultUser.email,
-        avatar: defaultUser.avatar || '👨‍🌾'
-      } : get().user;
 
-      const dbHistory = await dbGetDiagnosisHistory(user?.id);
-      const dbNotifs = await dbGetNotifications(user?.id);
+      const savedSessionUser = await dbGetSavedSessionUser();
+      const syncCfg = await getSyncConfig();
+      const lastSync = await dbGetMetadata('last_sync_timestamp');
+      const pendingQueue = await dbGetPendingSyncQueue();
 
-      set({
-        isDBReady: true,
-        user,
-        history: dbHistory.map((h) => ({
-          id: h.id,
-          userId: h.user_id,
-          date: h.date,
-          time: h.time,
-          diseaseName: h.disease_name,
-          diseaseId: h.disease_id,
-          percentage: h.percentage,
-          symptomsCount: h.symptoms_count,
-          riskLevel: h.risk_level,
-          cageName: h.cage_name || 'Kandang Utama',
-          chickenAge: h.chicken_age,
-          populationCount: h.population_count,
-          notes: h.notes,
-          createdTimestamp: h.created_timestamp
-        })),
-        notifications: dbNotifs
-      });
+      if (savedSessionUser) {
+        const restoredProfile: UserProfile = {
+          id: savedSessionUser.id,
+          name: savedSessionUser.name,
+          farmName: savedSessionUser.farm_name,
+          email: savedSessionUser.email,
+          avatar: savedSessionUser.avatar || '👨‍🌾'
+        };
+        const dbHistory = await dbGetDiagnosisHistory(restoredProfile.id);
+        const dbNotifs = await dbGetNotifications(restoredProfile.id);
+
+        set({
+          isDBReady: true,
+          hasOnboarded: true,
+          user: restoredProfile,
+          rememberSession: true,
+          activeScreen: 'main',
+          activeTab: 'beranda',
+          history: dbHistory.map(mapDBRecordToHistory),
+          notifications: dbNotifs,
+          syncConfig: syncCfg,
+          lastSyncedAt: lastSync,
+          pendingSyncCount: pendingQueue.length
+        });
+      } else {
+        // No saved session -> always show Onboarding first on app launch / reload
+        set({
+          isDBReady: true,
+          hasOnboarded: false,
+          user: null,
+          activeScreen: 'onboarding',
+          activeTab: 'beranda',
+          syncConfig: syncCfg,
+          lastSyncedAt: lastSync,
+          pendingSyncCount: pendingQueue.length
+        });
+      }
+
+      // Check internet connection & trigger background auto-sync if enabled
+      get().checkConnectivityAndSync(true);
     } catch (err) {
       console.warn('[Store] DB Init error:', err);
-      set({ isDBReady: true });
+      set({
+        isDBReady: true,
+        hasOnboarded: false,
+        user: null,
+        activeScreen: 'onboarding'
+      });
     }
   },
 
@@ -226,8 +284,11 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
     });
   },
 
-  login: async (email, password = '') => {
+  setRememberSession: (remember) => set({ rememberSession: remember }),
+
+  login: async (email, password = '', rememberSessionArg) => {
     try {
+      const remember = rememberSessionArg ?? get().rememberSession;
       const res = await dbLoginUser(email, password);
       if (res.success && res.user) {
         const u = res.user;
@@ -238,32 +299,29 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
           email: u.email,
           avatar: u.avatar || '👨‍🌾'
         };
+
+        await dbSaveActiveSession(profile.id, remember);
+
         const dbHistory = await dbGetDiagnosisHistory(profile.id);
         const dbNotifs = await dbGetNotifications(profile.id);
+        const pendingQueue = await dbGetPendingSyncQueue();
 
         set({
+          hasOnboarded: true,
           user: profile,
+          rememberSession: remember,
           activeScreen: 'main',
           activeTab: 'beranda',
-          history: dbHistory.map((h) => ({
-            id: h.id,
-            userId: h.user_id,
-            date: h.date,
-            time: h.time,
-            diseaseName: h.disease_name,
-            diseaseId: h.disease_id,
-            percentage: h.percentage,
-            symptomsCount: h.symptoms_count,
-            riskLevel: h.risk_level,
-            cageName: h.cage_name || 'Kandang Utama',
-            chickenAge: h.chicken_age,
-            populationCount: h.population_count,
-            notes: h.notes,
-            createdTimestamp: h.created_timestamp
-          })),
+          history: dbHistory.map(mapDBRecordToHistory),
           notifications: dbNotifs,
-          offlineNotification: `Selamat datang kembali, ${profile.name}`
+          pendingSyncCount: pendingQueue.length,
+          offlineNotification: remember
+            ? `Sesi disimpan. Selamat datang kembali, ${profile.name}`
+            : `Selamat datang kembali, ${profile.name} (Sesi sekali pakai)`
         });
+
+        // Auto-sync in background if internet is available
+        get().checkConnectivityAndSync(true);
         return { success: true };
       }
       return { success: false, message: res.message || 'Gagal masuk akun' };
@@ -272,8 +330,9 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
     }
   },
 
-  register: async (name, farmName, email, password = '123456', avatar = '👨‍🌾') => {
+  register: async (name, farmName, email, password = '123456', avatar = '👨‍🌾', rememberSessionArg) => {
     try {
+      const remember = rememberSessionArg ?? get().rememberSession;
       const res = await dbRegisterUser(name, farmName, email, password, avatar);
       if (res.success && res.user) {
         const u = res.user;
@@ -284,23 +343,31 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
           email: u.email,
           avatar: u.avatar || avatar
         };
-        // Add welcome notification
+
+        await dbSaveActiveSession(profile.id, remember);
+
         await dbAddNotification(
           profile.id,
           'Akun Berhasil Didaftarkan',
-          `Selamat datang di BroilerCare, ${profile.name}! Peternakan ${profile.farmName} siap didiagnosis.`,
+          `Selamat datang di BroilerCare, ${profile.name}! Peternakan ${profile.farmName} siap didiagnosis & disinkronkan.`,
           'system'
         );
         const dbNotifs = await dbGetNotifications(profile.id);
+        const pendingQueue = await dbGetPendingSyncQueue();
 
         set({
+          hasOnboarded: true,
           user: profile,
+          rememberSession: remember,
           activeScreen: 'main',
           activeTab: 'beranda',
           history: [],
           notifications: dbNotifs,
+          pendingSyncCount: pendingQueue.length,
           offlineNotification: `Pendaftaran berhasil. Selamat datang, ${profile.name}`
         });
+
+        get().checkConnectivityAndSync(true);
         return { success: true };
       }
       return { success: false, message: res.message || 'Gagal mendaftar' };
@@ -314,6 +381,7 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
     if (!user) return false;
     try {
       await dbUpdateUserProfile(user.id, name, farmName, avatar);
+      const pendingQueue = await dbGetPendingSyncQueue();
       set({
         user: {
           ...user,
@@ -321,16 +389,23 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
           farmName,
           avatar: avatar || user.avatar
         },
-        offlineNotification: 'Profil peternak berhasil diperbarui'
+        pendingSyncCount: pendingQueue.length,
+        offlineNotification: 'Profil peternak diperbarui & dijadwalkan sinkronisasi'
       });
+      get().checkConnectivityAndSync(true);
       return true;
     } catch (e) {
       return false;
     }
   },
 
-  guestLogin: () => {
+  guestLogin: async (rememberSessionArg) => {
+    const remember = rememberSessionArg ?? false;
+    await dbSaveActiveSession('GUEST', remember);
+    const dbHistory = await dbGetDiagnosisHistory('USR-SEED-01');
     set({
+      hasOnboarded: true,
+      rememberSession: remember,
       user: {
         id: 'GUEST',
         name: 'Tamu (Peternak)',
@@ -338,12 +413,15 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
         email: 'tamu@broilercare.local',
         avatar: '🐥'
       },
+      history: dbHistory.map(mapDBRecordToHistory),
       activeScreen: 'main',
-      activeTab: 'beranda'
+      activeTab: 'beranda',
+      offlineNotification: 'Masuk sebagai Mode Tamu Offline'
     });
   },
 
-  logout: () => {
+  logout: async () => {
+    await dbClearActiveSession();
     set({
       user: null,
       activeScreen: 'auth'
@@ -394,13 +472,13 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
   clearSymptoms: () => set({ selectedSymptoms: [], confidenceValues: {} }),
 
   calculateResult: async () => {
-    const { selectedSymptoms, confidenceValues, history, user, flockInfo } = get();
+    const { selectedSymptoms, confidenceValues, history, user, flockInfo, diseasesList, rulesList } = get();
     const selections = selectedSymptoms.map((id) => ({
       symptomId: id,
       userConfidence: confidenceValues[id] ?? 0.8
     }));
 
-    const results = diagnoseDiseases(DISEASES, DIAGNOSTIC_RULES, selections);
+    const results = diagnoseDiseases(diseasesList, rulesList, selections);
 
     if (results.length > 0) {
       const primary = results[0];
@@ -422,10 +500,11 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
         chickenAge: flockInfo.chickenAge ?? undefined,
         populationCount: flockInfo.populationCount ?? undefined,
         notes: flockInfo.notes || undefined,
-        createdTimestamp: now.getTime()
+        createdTimestamp: now.getTime(),
+        syncStatus: 'PENDING_SYNC'
       };
 
-      // Save to SQLite
+      // Save to SQLite & enqueue for backend sync
       await dbSaveDiagnosis({
         id: newHistoryItem.id,
         user_id: newHistoryItem.userId,
@@ -440,11 +519,12 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
         chicken_age: newHistoryItem.chickenAge,
         population_count: newHistoryItem.populationCount,
         notes: newHistoryItem.notes,
-        created_timestamp: now.getTime()
+        created_timestamp: now.getTime(),
+        sync_status: 'PENDING_SYNC'
       });
 
       // Add Notification to SQLite
-      const notif = await dbAddNotification(
+      await dbAddNotification(
         currentUserId,
         `Diagnosis Selesai: ${primary.disease.name}`,
         `Terindikasi ${primary.disease.name} (${primary.percentage}%) pada ${newHistoryItem.cageName} berdasarkan ${primary.matchedRules.length} gejala.`,
@@ -452,14 +532,21 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
       );
 
       const updatedNotifs = await dbGetNotifications(currentUserId);
+      const pendingQueue = await dbGetPendingSyncQueue();
 
       set({
         diagnosisResults: results,
         activeScreen: 'diagnosis_result',
         history: [newHistoryItem, ...history.slice(0, 50)],
         notifications: updatedNotifs,
+        pendingSyncCount: pendingQueue.length,
         offlineNotification: `Diagnosis Selesai: ${primary.disease.name} (${primary.percentage}%)`
       });
+
+      // Attempt background auto-sync if device has internet connection
+      if (get().syncConfig.autoSync) {
+        get().checkConnectivityAndSync(true);
+      }
     } else {
       set({
         diagnosisResults: [],
@@ -512,8 +599,10 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
   deleteHistoryItem: async (id: string) => {
     await dbDeleteSingleDiagnosis(id);
     const { history } = get();
+    const pendingQueue = await dbGetPendingSyncQueue();
     set({
       history: history.filter((h) => h.id !== id),
+      pendingSyncCount: pendingQueue.length,
       offlineNotification: 'Catatan diagnosis berhasil dihapus'
     });
   },
@@ -527,23 +616,10 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
   refreshHistory: async () => {
     const { user } = get();
     const records = await dbGetDiagnosisHistory(user?.id);
+    const pendingQueue = await dbGetPendingSyncQueue();
     set({
-      history: records.map((h) => ({
-        id: h.id,
-        userId: h.user_id,
-        date: h.date,
-        time: h.time,
-        diseaseName: h.disease_name,
-        diseaseId: h.disease_id,
-        percentage: h.percentage,
-        symptomsCount: h.symptoms_count,
-        riskLevel: h.risk_level,
-        cageName: h.cage_name || 'Kandang Utama',
-        chickenAge: h.chicken_age,
-        populationCount: h.population_count,
-        notes: h.notes,
-        createdTimestamp: h.created_timestamp
-      }))
+      history: records.map(mapDBRecordToHistory),
+      pendingSyncCount: pendingQueue.length
     });
   },
 
@@ -551,9 +627,11 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
     const { user } = get();
     await dbClearDiagnosisHistory(user?.id);
     await dbClearNotifications(user?.id);
+    await dbClearActiveSession();
     set({
       hasOnboarded: false,
       user: null,
+      rememberSession: true,
       activeTab: 'beranda',
       activeScreen: 'onboarding',
       flockInfo: {
@@ -570,5 +648,99 @@ export const useDiagnosisStore = create<DiagnosisState>((set, get) => ({
       notifications: [],
       offlineNotification: null
     });
+  },
+
+  refreshSyncStats: async () => {
+    const online = await checkInternetConnection();
+    const pending = await dbGetPendingSyncQueue();
+    const lastSync = await dbGetMetadata('last_sync_timestamp');
+    set({
+      isOnline: online,
+      pendingSyncCount: pending.length,
+      lastSyncedAt: lastSync
+    });
+  },
+
+  checkConnectivityAndSync: async (silent = true) => {
+    const online = await checkInternetConnection();
+    const pendingBefore = await dbGetPendingSyncQueue();
+    set({ isOnline: online, pendingSyncCount: pendingBefore.length });
+
+    const { syncConfig, isSyncing } = get();
+    if (!online || isSyncing) {
+      return null;
+    }
+
+    if (syncConfig.autoSync && pendingBefore.length > 0) {
+      return await get().syncNow();
+    }
+
+    if (!silent) {
+      set({
+        offlineNotification: online
+          ? 'Terhubung ke internet. Server backend siap sinkronisasi.'
+          : 'Mode Offline aktif. Data disimpan di SQLite lokal.'
+      });
+    }
+    return null;
+  },
+
+  syncNow: async () => {
+    const { user } = get();
+    set({ isSyncing: true });
+    try {
+      const result = await syncPendingDataWithBackend(user?.id);
+      const records = await dbGetDiagnosisHistory(user?.id);
+      const pendingAfter = await dbGetPendingSyncQueue();
+      const lastSync = await dbGetMetadata('last_sync_timestamp');
+
+      const kbUpdates: Partial<DiagnosisState> = {};
+      if (result.remoteKnowledgeBase) {
+        if (result.remoteKnowledgeBase.diseases?.length) {
+          kbUpdates.diseasesList = result.remoteKnowledgeBase.diseases;
+        }
+        if (result.remoteKnowledgeBase.symptoms?.length) {
+          kbUpdates.symptomsList = result.remoteKnowledgeBase.symptoms;
+        }
+        if (result.remoteKnowledgeBase.rules?.length) {
+          kbUpdates.rulesList = result.remoteKnowledgeBase.rules;
+        }
+      }
+
+      set({
+        ...kbUpdates,
+        isSyncing: false,
+        isOnline: result.online,
+        pendingSyncCount: pendingAfter.length,
+        lastSyncedAt: lastSync || result.timestamp,
+        history: records.map(mapDBRecordToHistory),
+        offlineNotification: result.message
+      });
+      return result;
+    } catch (err: any) {
+      set({
+        isSyncing: false,
+        offlineNotification: err?.message || 'Gagal melakukan sinkronisasi dengan server backend'
+      });
+      return {
+        online: false,
+        totalProcessed: 0,
+        syncedCount: 0,
+        failedCount: 0,
+        timestamp: '-',
+        message: 'Gagal melakukan sinkronisasi'
+      };
+    }
+  },
+
+  updateSyncSettings: async (config) => {
+    const updated = await saveSyncConfig(config);
+    set({
+      syncConfig: updated,
+      offlineNotification: 'Konfigurasi sinkronisasi server backend disimpan'
+    });
+    if (updated.autoSync) {
+      get().checkConnectivityAndSync(true);
+    }
   }
 }));

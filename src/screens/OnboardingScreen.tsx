@@ -36,14 +36,14 @@ const SLIDES = [
     features: ['Bobot Pakar Jurnal', 'Diferensial Diagnosis', 'Langkah Hitung Transparan']
   },
   {
-    tag: 'ARSITEKTUR OFFLINE-FIRST',
-    title: '100% Bekerja Tanpa Internet',
+    tag: 'ARSITEKTUR OFFLINE-FIRST & CLOUD SYNC',
+    title: 'Offline di Kandang, Sinkron ke Server',
     description:
-      'Akses basis pengetahuan dan riwayat diagnosis langsung di area perkandangan tanpa perlu sinyal maupun paket data.',
-    icon: 'cloud-offline' as const,
+      'Tetap bekerja 100% tanpa sinyal di area kandang menggunakan SQLite lokal dan otomatis melakukan sinkronisasi ke server backend saat terhubung internet.',
+    icon: 'cloud-done' as const,
     cardBg: '#EFF6FF',
     iconColor: COLORS.brandAccent,
-    features: ['Database Lokal SQLite', 'Riwayat per Peternak', 'Ringan & Responsif']
+    features: ['Database Lokal SQLite', 'Auto-Sync Server Backend', 'Simpan Sesi Login']
   }
 ];
 
